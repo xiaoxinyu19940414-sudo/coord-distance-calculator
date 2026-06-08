@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>经纬度距离计算器</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #1a2332;
+      --surface-2: #243044;
+      --border: #2d3f56;
+      --text: #e8edf4;
+      --muted: #8b9cb3;
+      --accent: #3b9eff;
+      --accent-dim: #2563a8;
+      --success: #34d399;
+      --warn: #fbbf24;
+      --radius: 10px;
+      --font: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --mono: "Cascadia Code", "Consolas", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.4;
+      padding: 12px 12px 24px;
+    }
+
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 10px;
+    }
+
+    header h1 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      display: inline;
+    }
+
+    header .header-sub {
+      margin-left: 10px;
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 400;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+
+    .card h2 {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 0;
+    }
+
+    .card-input details.input-panel {
+      border: none;
+    }
+
+    .card-input details.input-panel > summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      user-select: none;
+      padding: 2px 0;
+    }
+
+    .card-input details.input-panel > summary h2 {
+      display: inline;
+      margin: 0;
+      flex-shrink: 0;
+    }
+
+    .result-card > h2 {
+      margin-bottom: 8px;
+    }
+
+    body.has-results .footnote {
+      display: none;
+    }
+
+    .card-input details.input-panel > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .card-input details.input-panel > summary::after {
+      content: "▼";
+      font-size: 0.65rem;
+      color: var(--muted);
+      transition: transform 0.15s;
+    }
+
+    .card-input details.input-panel:not([open]) > summary::after {
+      transform: rotate(-90deg);
+    }
+
+    .input-preview {
+      flex: 1;
+      text-align: right;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-weight: 400;
+      text-transform: none;
+      letter-spacing: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .card-input details.input-panel:not([open]) .input-preview:not(:empty) {
+      color: #dbeafe;
+    }
+
+    .input-body {
+      margin-top: 10px;
+    }
+
+    .coords-compact {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    @media (max-width: 520px) {
+      .coords-compact { grid-template-columns: 1fr; }
+      header .header-sub { display: block; margin: 4px 0 0; }
+    }
+
+    .coord-group {
+      display: grid;
+      grid-template-columns: 22px 1fr 1fr;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .coord-tag {
+      font-weight: 700;
+      font-size: 0.85rem;
+      text-align: center;
+    }
+
+    .coord-tag.tag-a { color: var(--accent); }
+    .coord-tag.tag-b { color: var(--success); }
+
+    input[type="text"],
+    input[type="number"] {
+      width: 100%;
+      padding: 6px 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 0.88rem;
+      font-family: var(--mono);
+      transition: border-color 0.15s;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    input::placeholder { color: #5a6d85; }
+
+    textarea.bulk-paste {
+      width: 100%;
+      min-height: 36px;
+      padding: 6px 8px;
+      margin-top: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 0.82rem;
+      font-family: var(--mono);
+      line-height: 1.4;
+      resize: vertical;
+      transition: border-color 0.15s;
+    }
+
+    textarea.bulk-paste:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    textarea.bulk-paste::placeholder {
+      color: #5a6d85;
+      font-family: var(--font);
+      font-size: 0.8rem;
+    }
+
+    .bulk-details {
+      margin-bottom: 8px;
+    }
+
+    .bulk-details > summary {
+      font-size: 0.75rem;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+      list-style: none;
+    }
+
+    .bulk-details > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .bulk-details[open] > summary {
+      margin-bottom: 4px;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    button {
+      font-family: var(--font);
+      font-size: 0.8rem;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    button:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .btn-primary:hover { background: #5aafff; }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover { background: #2e4058; }
+
+    .result-card {
+      border-color: var(--accent-dim);
+      background: linear-gradient(135deg, #1a2332 0%, #1e2d42 100%);
+    }
+
+    .result-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 720px) {
+      .result-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .result-map-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .result-map {
+      height: min(62vh, 560px);
+      min-height: 320px;
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      z-index: 0;
+    }
+
+    .map-legend {
+      font-size: 0.72rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+    }
+
+    .map-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .map-legend .lg-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .map-legend .lg-line {
+      width: 18px;
+      height: 0;
+      border-top: 2px dashed #fbbf24;
+    }
+
+    .result-data .distance-hero {
+      text-align: left;
+      padding: 0 0 12px;
+    }
+
+    .leaflet-container {
+      font-family: var(--font);
+      background: #1e2a3a;
+    }
+
+    .leaflet-popup-content-wrapper {
+      background: #0f1419;
+      color: #fff;
+      border-radius: 10px;
+      border: 2px solid #3b9eff;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+    }
+
+    .leaflet-popup-content {
+      margin: 12px 16px;
+      font-size: 15px;
+      line-height: 1.65;
+      min-width: 168px;
+    }
+
+    .leaflet-popup-content strong {
+      display: block;
+      font-size: 16px;
+      margin-bottom: 4px;
+      color: #7dd3fc;
+    }
+
+    .leaflet-popup-content .coord-line {
+      font-family: var(--mono);
+      font-size: 15px;
+      font-weight: 600;
+      color: #fff;
+      letter-spacing: 0.02em;
+    }
+
+    .leaflet-popup-tip {
+      background: #0f1419;
+    }
+
+    .leaflet-top.leaflet-right .map-delta-control {
+      margin: 8px 12px 0 0;
+      pointer-events: none;
+    }
+
+    .map-delta-badge {
+      background: #0f1419;
+      color: #ffffff;
+      border: 2px solid #fbbf24;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.65;
+      white-space: nowrap;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.65);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    }
+
+    .map-delta-badge .label {
+      color: #fbbf24;
+      margin-right: 6px;
+    }
+
+    .map-delta-badge .num {
+      font-family: var(--mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .distance-hero .value {
+      font-size: 2rem;
+      font-weight: 700;
+      font-family: var(--mono);
+      color: var(--accent);
+      letter-spacing: -0.03em;
+    }
+
+    .distance-hero .unit {
+      font-size: 1rem;
+      color: var(--muted);
+      margin-left: 4px;
+      font-weight: 400;
+    }
+
+    .distance-hero .sub {
+      margin-top: 8px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .metrics {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .metrics-delta-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .metric-full {
+      width: 100%;
+    }
+
+    .metric {
+      background: var(--surface-2);
+      border-radius: 8px;
+      padding: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .metric .k {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .metric .v {
+      font-family: var(--mono);
+      font-size: 0.95rem;
+      font-weight: 600;
+      word-break: break-all;
+    }
+
+    .metric-coord-a .k,
+    .metric-coord-a .v {
+      color: var(--accent);
+    }
+
+    .metric-coord-b .k,
+    .metric-coord-b .v {
+      color: var(--success);
+    }
+
+    .error {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: 8px;
+      color: var(--warn);
+      font-size: 0.85rem;
+    }
+
+    .error.visible { display: block; }
+
+    .footnote {
+      margin-top: 10px;
+      font-size: 0.7rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .footnote code {
+      font-family: var(--mono);
+      background: var(--surface-2);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 0.7rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>经纬度距离计算器</h1>
+      <span class="header-sub">基于 WGS84 经纬度 · Haversine 球面距离 · 米</span>
+    </header>
+
+    <section class="card card-input">
+      <details class="input-panel" id="inputPanel" open>
+        <summary>
+          <h2>坐标输入</h2>
+          <span class="input-preview" id="inputPreview"></span>
+        </summary>
+        <div class="input-body">
+          <details class="bulk-details">
+            <summary>批量粘贴 4 个坐标</summary>
+            <textarea
+              id="bulkPaste"
+              class="bulk-paste"
+              rows="2"
+              placeholder="经度 纬度 经度 纬度，或两行；支持空格/换行/逗号"
+              spellcheck="false"
+            ></textarea>
+          </details>
+
+          <div class="coords-compact">
+            <div class="coord-group">
+              <span class="coord-tag tag-a">A</span>
+              <input type="text" id="lonA" inputmode="decimal" placeholder="经度" autocomplete="off" aria-label="点 A 经度">
+              <input type="text" id="latA" inputmode="decimal" placeholder="纬度" autocomplete="off" aria-label="点 A 纬度">
+            </div>
+            <div class="coord-group">
+              <span class="coord-tag tag-b">B</span>
+              <input type="text" id="lonB" inputmode="decimal" placeholder="经度" autocomplete="off" aria-label="点 B 经度">
+              <input type="text" id="latB" inputmode="decimal" placeholder="纬度" autocomplete="off" aria-label="点 B 纬度">
+            </div>
+          </div>
+
+          <div class="actions">
+            <button type="button" class="btn-primary" id="btnCalc">计算距离</button>
+            <button type="button" class="btn-secondary" id="btnFlipLatLon">交换经纬</button>
+            <button type="button" class="btn-secondary" id="btnSwap">交换 A/B</button>
+            <button type="button" class="btn-secondary" id="btnSample">示例</button>
+            <button type="button" class="btn-secondary" id="btnClear">清空</button>
+          </div>
+
+          <div class="error" id="errorBox" role="alert"></div>
+        </div>
+      </details>
+    </section>
+
+    <section class="card result-card" id="resultSection" hidden>
+      <h2>计算结果</h2>
+      <div class="result-layout">
+        <div class="result-map-wrap">
+          <div id="map" class="result-map" aria-label="两点位置示意地图"></div>
+          <p class="map-legend">
+            <span><i class="lg-dot" style="background:var(--accent)"></i>点 A</span>
+            <span><i class="lg-dot" style="background:var(--success)"></i>点 B</span>
+            <span><i class="lg-line"></i>连线（大圆路径示意）</span>
+          </p>
+        </div>
+        <div class="result-data">
+          <div class="distance-hero">
+            <div>
+              <span class="value" id="distM">—</span><span class="unit">米</span>
+            </div>
+            <div class="sub" id="distSub">—</div>
+          </div>
+          <div class="metrics">
+            <div class="metric metric-full">
+              <div class="k">方位角 A→B</div>
+              <div class="v" id="bearing">—</div>
+            </div>
+            <div class="metrics-delta-row">
+              <div class="metric">
+                <div class="k">纬度差 |Δφ|</div>
+                <div class="v" id="deltaLat">—</div>
+              </div>
+              <div class="metric">
+                <div class="k">经度差 |Δλ|</div>
+                <div class="v" id="deltaLon">—</div>
+              </div>
+            </div>
+            <div class="metric metric-full metric-coord-a">
+              <div class="k">点 A（经度, 纬度）</div>
+              <div class="v" id="coordA">—</div>
+            </div>
+            <div class="metric metric-full metric-coord-b">
+              <div class="k">点 B（经度, 纬度）</div>
+              <div class="v" id="coordB">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <p class="footnote">
+      算法：Haversine 大圆距离。北纬、东经为正；南纬、西经为负。
+      适用于短程到数千公里量级；极高精度测绘请用 Vincenty 或投影坐标系平面距离。
+      输入框布局为<strong>左经度、右纬度</strong>；粘贴示例 <code>116.39, 39.90</code>（经度在前）。
+      结果区地图为 <strong>Esri 卫星影像</strong>（WGS84），需联网加载。
+    </p>
+  </div>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script>
+    const EARTH_RADIUS_M = 6371000;
+    const DEG = Math.PI / 180;
+    const MAP_MAX_ZOOM = 22;
+    const MAP_TILE_NATIVE_ZOOM = 19;
+
+    const $ = (id) => document.getElementById(id);
+
+    let map = null;
+    let mapLayers = { markerA: null, markerB: null, line: null, deltaControl: null };
+
+    function initMap() {
+      if (map) return;
+      map = L.map('map', {
+        zoomControl: true,
+        attributionControl: true,
+        maxZoom: MAP_MAX_ZOOM,
+        scrollWheelZoom: true,
+      });
+
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxNativeZoom: MAP_TILE_NATIVE_ZOOM,
+          maxZoom: MAP_MAX_ZOOM,
+          attribution:
+            'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+        },
+      ).addTo(map);
+
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxNativeZoom: MAP_TILE_NATIVE_ZOOM,
+          maxZoom: MAP_MAX_ZOOM,
+          pane: 'overlayPane',
+        },
+      ).addTo(map);
+
+      const ctrl = L.control({ position: 'topright' });
+      ctrl.onAdd = function () {
+        this._el = L.DomUtil.create('div', 'map-delta-control');
+        this._el.innerHTML = '';
+        return this._el;
+      };
+      ctrl.setDelta = function (html) {
+        if (this._el) this._el.innerHTML = html;
+      };
+      ctrl.addTo(map);
+      mapLayers.deltaControl = ctrl;
+    }
+
+    function popupHtml(label, lon, lat) {
+      return `<strong>${label}</strong>
+        <span class="coord-line">经度 ${formatCoord(lon)}°</span><br>
+        <span class="coord-line">纬度 ${formatCoord(lat)}°</span>`;
+    }
+
+    function deltaBadgeHtml(dLon, dLat) {
+      return `<div class="map-delta-badge">
+        <div><span class="label">Δ经度</span><span class="num">${dLon.toFixed(6)}°</span></div>
+        <div><span class="label">Δ纬度</span><span class="num">${dLat.toFixed(6)}°</span></div>
+      </div>`;
+    }
+
+    function updateMap(latA, lonA, latB, lonB, meters) {
+      if (typeof L === 'undefined') return;
+      initMap();
+
+      const posA = L.latLng(latA, lonA);
+      const posB = L.latLng(latB, lonB);
+
+      if (mapLayers.markerA) map.removeLayer(mapLayers.markerA);
+      if (mapLayers.markerB) map.removeLayer(mapLayers.markerB);
+      if (mapLayers.line) map.removeLayer(mapLayers.line);
+
+      mapLayers.markerA = L.circleMarker(posA, {
+        radius: 9,
+        color: '#fff',
+        weight: 2,
+        fillColor: '#3b9eff',
+        fillOpacity: 1,
+      }).bindPopup(popupHtml('点 A', lonA, latA)).addTo(map);
+
+      mapLayers.markerB = L.circleMarker(posB, {
+        radius: 9,
+        color: '#fff',
+        weight: 2,
+        fillColor: '#34d399',
+        fillOpacity: 1,
+      }).bindPopup(popupHtml('点 B', lonB, latB)).addTo(map);
+
+      mapLayers.line = L.polyline([posA, posB], {
+        color: '#fbbf24',
+        weight: 3,
+        opacity: 0.9,
+        dashArray: meters < 80 ? '4 6' : null,
+      }).addTo(map);
+
+      const dLat = Math.abs(latB - latA);
+      const dLon = Math.abs(lonB - lonA);
+
+      if (mapLayers.deltaControl) {
+        mapLayers.deltaControl.setDelta(deltaBadgeHtml(dLon, dLat));
+      }
+
+      const bounds = L.latLngBounds([posA, posB]);
+      let pad = 0.12;
+      let maxZoom = 16;
+      if (meters < 10) {
+        pad = 0.4;
+        maxZoom = 19;
+      } else if (meters < 50) {
+        pad = 0.35;
+        maxZoom = 18;
+      } else if (meters < 200) {
+        pad = 0.25;
+        maxZoom = 17;
+      } else if (meters < 2000) {
+        pad = 0.15;
+        maxZoom = 16;
+      }
+
+      if (meters < 1) {
+        map.setView(posA, 19);
+      } else {
+        map.fitBounds(bounds.pad(pad), { maxZoom, animate: false });
+      }
+
+      requestAnimationFrame(() => {
+        map.invalidateSize();
+      });
+    }
+
+    function parseCoord(raw) {
+      if (raw == null) return NaN;
+      const s = String(raw).trim().replace(/[，,；;|\s]+/g, ' ').replace(/°/g, '');
+      if (!s) return NaN;
+      const n = Number(s);
+      return Number.isFinite(n) ? n : NaN;
+    }
+
+    const NUM_RE = /[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g;
+
+    /** 从任意文本中提取数字序列（支持空格、换行、逗号、制表符等） */
+    function extractCoordNumbers(text) {
+      const cleaned = String(text).replace(/°/g, ' ').replace(/[，、]/g, ',');
+      const matches = cleaned.match(NUM_RE);
+      if (!matches) return [];
+      return matches.map((s) => Number(s)).filter(Number.isFinite);
+    }
+
+    function resolveLonLat(a, b) {
+      if (Math.abs(a) > 90 && Math.abs(b) <= 90) return { lon: a, lat: b };
+      if (Math.abs(b) > 90 && Math.abs(a) <= 90) return { lon: b, lat: a };
+      if (Math.abs(a) <= 180 && Math.abs(b) <= 90 && Math.abs(a) > Math.abs(b)) {
+        return { lon: a, lat: b };
+      }
+      if (Math.abs(a) <= 90 && Math.abs(b) <= 180 && Math.abs(b) > Math.abs(a)) {
+        return { lon: b, lat: a };
+      }
+      return { lon: a, lat: b };
+    }
+
+    function fillFourInputs(lonA, latA, lonB, latB) {
+      $('lonA').value = formatCoord(lonA);
+      $('latA').value = formatCoord(latA);
+      $('lonB').value = formatCoord(lonB);
+      $('latB').value = formatCoord(latB);
+      updateInputPreview();
+    }
+
+    function updateInputPreview() {
+      const el = $('inputPreview');
+      if (!el) return;
+      const lonA = $('lonA').value.trim();
+      const latA = $('latA').value.trim();
+      const lonB = $('lonB').value.trim();
+      const latB = $('latB').value.trim();
+      if (!lonA && !latA && !lonB && !latB) {
+        el.textContent = '';
+        return;
+      }
+      el.textContent = `A ${lonA || '—'}, ${latA || '—'} · B ${lonB || '—'}, ${latB || '—'}`;
+    }
+
+    function collapseInputPanel() {
+      const panel = $('inputPanel');
+      if (panel) panel.open = false;
+    }
+
+    function isValidPoint(lon, lat) {
+      return validateLon(lon) && validateLat(lat);
+    }
+
+    /**
+     * 批量解析 4 个坐标填入 lonA/latA/lonB/latB。
+     * 支持：一行 4 数、两行各 2 数、多分隔符混排。
+     */
+    function tryBulkPaste(text) {
+      if (!text || !String(text).trim()) return false;
+
+      const lines = String(text)
+        .split(/[\r\n]+/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+
+      if (lines.length >= 2) {
+        const rowPairs = [];
+        for (const line of lines) {
+          const nums = extractCoordNumbers(line);
+          if (nums.length >= 2) {
+            rowPairs.push(resolveLonLat(nums[0], nums[1]));
+          }
+        }
+        if (rowPairs.length >= 2) {
+          const a = rowPairs[0];
+          const b = rowPairs[1];
+          if (isValidPoint(a.lon, a.lat) && isValidPoint(b.lon, b.lat)) {
+            fillFourInputs(a.lon, a.lat, b.lon, b.lat);
+            return true;
+          }
+        }
+      }
+
+      const nums = extractCoordNumbers(text);
+      if (nums.length < 4) return false;
+
+      const p1 = resolveLonLat(nums[0], nums[1]);
+      const p2 = resolveLonLat(nums[2], nums[3]);
+
+      if (!isValidPoint(p1.lon, p1.lat) || !isValidPoint(p2.lon, p2.lat)) {
+        return false;
+      }
+
+      fillFourInputs(p1.lon, p1.lat, p2.lon, p2.lat);
+      return true;
+    }
+
+    function applyBulkPaste(text, options = {}) {
+      const { autoCalc = true, clearBulk = false } = options;
+      if (!tryBulkPaste(text)) return false;
+      hideError();
+      if (clearBulk && $('bulkPaste')) $('bulkPaste').value = '';
+      if (autoCalc) calculate();
+      return true;
+    }
+
+    function onCoordPaste(e) {
+      const text = e.clipboardData?.getData('text/plain') || e.clipboardData?.getData('text');
+      if (!text) return;
+      const nums = extractCoordNumbers(text);
+      if (nums.length < 4) return;
+      if (!tryBulkPaste(text)) return;
+      e.preventDefault();
+      applyBulkPaste(text);
+    }
+
+    /** 粘贴 "lon,lat" 或 "lat,lon" 时自动拆分 */
+    function trySplitPair(value, latInput, lonInput) {
+      const s = String(value).trim();
+      if (!/[,，\s|;]+/.test(s)) return false;
+      const parts = s.split(/[,，\s|;]+/).map((p) => p.trim()).filter(Boolean);
+      if (parts.length !== 2) return false;
+      const a = parseCoord(parts[0]);
+      const b = parseCoord(parts[1]);
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+
+      let lat, lon;
+      if (Math.abs(a) <= 90 && Math.abs(b) <= 180 && Math.abs(b) > 90) {
+        lat = a;
+        lon = b;
+      } else if (Math.abs(b) <= 90 && Math.abs(a) <= 180 && Math.abs(a) > 90) {
+        lat = b;
+        lon = a;
+      } else if (Math.abs(a) <= 180 && Math.abs(b) <= 90) {
+        lon = a;
+        lat = b;
+      } else if (Math.abs(a) <= 90 && Math.abs(b) <= 180) {
+        lat = a;
+        lon = b;
+      } else {
+        lat = a;
+        lon = b;
+      }
+
+      latInput.value = formatCoord(lat);
+      lonInput.value = formatCoord(lon);
+      return true;
+    }
+
+    function formatCoord(n) {
+      return Number(n).toFixed(6).replace(/\.?0+$/, (m) => (m === '.' ? '' : m));
+    }
+
+    function validateLat(lat) {
+      return Number.isFinite(lat) && lat >= -90 && lat <= 90;
+    }
+
+    function validateLon(lon) {
+      return Number.isFinite(lon) && lon >= -180 && lon <= 180;
+    }
+
+    /** 纬度/经度是否填反（如把 108° 填进纬度框） */
+    function looksLatLonSwapped(lat, lon) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+      if (Math.abs(lat) > 90 && Math.abs(lon) <= 90) return true;
+      if (Math.abs(lat) > 60 && Math.abs(lat) <= 180 && Math.abs(lon) <= 55 && Math.abs(lat) > Math.abs(lon)) {
+        return true;
+      }
+      return false;
+    }
+
+    function tryFixSwapped(latEl, lonEl) {
+      const lat = parseCoord(latEl.value);
+      const lon = parseCoord(lonEl.value);
+      if (!looksLatLonSwapped(lat, lon)) return false;
+      latEl.value = formatCoord(lon);
+      lonEl.value = formatCoord(lat);
+      return true;
+    }
+
+    function swapLatLon(latId, lonId) {
+      const latEl = $(latId);
+      const lonEl = $(lonId);
+      const t = latEl.value;
+      latEl.value = lonEl.value;
+      lonEl.value = t;
+    }
+
+    function swapLatLonAll() {
+      swapLatLon('latA', 'lonA');
+      swapLatLon('latB', 'lonB');
+      hideError();
+      if ($('latA').value.trim() || $('latB').value.trim()) calculate();
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const φ1 = lat1 * DEG;
+      const φ2 = lat2 * DEG;
+      const Δφ = (lat2 - lat1) * DEG;
+      const Δλ = (lon2 - lon1) * DEG;
+      const a =
+        Math.sin(Δφ / 2) ** 2 +
+        Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return EARTH_RADIUS_M * c;
+    }
+
+    function initialBearingDeg(lat1, lon1, lat2, lon2) {
+      const φ1 = lat1 * DEG;
+      const φ2 = lat2 * DEG;
+      const Δλ = (lon2 - lon1) * DEG;
+      const y = Math.sin(Δλ) * Math.cos(φ2);
+      const x =
+        Math.cos(φ1) * Math.sin(φ2) -
+        Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+      const θ = Math.atan2(y, x) / DEG;
+      return (θ + 360) % 360;
+    }
+
+    function showError(msg) {
+      const box = $('errorBox');
+      box.textContent = msg;
+      box.classList.add('visible');
+      $('resultSection').hidden = true;
+    }
+
+    function hideError() {
+      $('errorBox').classList.remove('visible');
+    }
+
+    function readPoint(latId, lonId) {
+      const latEl = $(latId);
+      const lonEl = $(lonId);
+      trySplitPair(latEl.value, latEl, lonEl);
+      trySplitPair(lonEl.value, latEl, lonEl);
+      tryFixSwapped(latEl, lonEl);
+      const lat = parseCoord(latEl.value);
+      const lon = parseCoord(lonEl.value);
+      return { lat, lon, latEl, lonEl };
+    }
+
+    function calculate() {
+      hideError();
+      const a = readPoint('latA', 'lonA');
+      const b = readPoint('latB', 'lonB');
+
+      if (!validateLon(a.lon)) {
+        showError('点 A 经度无效：请在左侧经度框输入 -180°～180° 之间的数字。');
+        a.lonEl.focus();
+        return;
+      }
+      if (!validateLat(a.lat)) {
+        showError('点 A 纬度无效：请在右侧纬度框输入 -90°～90° 之间的数字。若填反，请点击「交换经纬」。');
+        a.latEl.focus();
+        return;
+      }
+      if (!validateLon(b.lon)) {
+        showError('点 B 经度无效：请在左侧经度框输入 -180°～180° 之间的数字。');
+        b.lonEl.focus();
+        return;
+      }
+      if (!validateLat(b.lat)) {
+        showError('点 B 纬度无效：请在右侧纬度框输入 -90°～90° 之间的数字。');
+        b.latEl.focus();
+        return;
+      }
+
+      a.latEl.value = formatCoord(a.lat);
+      a.lonEl.value = formatCoord(a.lon);
+      b.latEl.value = formatCoord(b.lat);
+      b.lonEl.value = formatCoord(b.lon);
+
+      const meters = haversineMeters(a.lat, a.lon, b.lat, b.lon);
+      const brg = initialBearingDeg(a.lat, a.lon, b.lat, b.lon);
+
+      $('distM').textContent = meters.toFixed(2);
+      $('distSub').textContent = 'Haversine 大圆路径';
+      $('bearing').textContent = `${brg.toFixed(2)}°（正北为 0°，顺时针）`;
+      $('deltaLat').textContent = `${Math.abs(b.lat - a.lat).toFixed(6)}°`;
+      $('deltaLon').textContent = `${Math.abs(b.lon - a.lon).toFixed(6)}°`;
+      $('coordA').textContent = `${formatCoord(a.lon)}°, ${formatCoord(a.lat)}°`;
+      $('coordB').textContent = `${formatCoord(b.lon)}°, ${formatCoord(b.lat)}°`;
+
+      $('resultSection').hidden = false;
+      document.body.classList.add('has-results');
+      updateInputPreview();
+      collapseInputPanel();
+      updateMap(a.lat, a.lon, b.lat, b.lon, meters);
+
+      requestAnimationFrame(() => {
+        $('resultSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+
+    function swapPoints() {
+      const pairs = [
+        ['latA', 'latB'],
+        ['lonA', 'lonB'],
+      ];
+      for (const [id1, id2] of pairs) {
+        const t = $(id1).value;
+        $(id1).value = $(id2).value;
+        $(id2).value = t;
+      }
+      if (!$('resultSection').hidden) calculate();
+    }
+
+    function fillSample() {
+      $('latA').value = '39.908720';
+      $('lonA').value = '116.397128';
+      $('latB').value = '31.230416';
+      $('lonB').value = '121.473701';
+      calculate();
+    }
+
+    function clearAll() {
+      ['latA', 'lonA', 'latB', 'lonB'].forEach((id) => { $(id).value = ''; });
+      if ($('bulkPaste')) $('bulkPaste').value = '';
+      hideError();
+      $('resultSection').hidden = true;
+      document.body.classList.remove('has-results');
+      updateInputPreview();
+      const panel = $('inputPanel');
+      if (panel) panel.open = true;
+    }
+
+    $('btnCalc').addEventListener('click', calculate);
+    $('btnFlipLatLon').addEventListener('click', swapLatLonAll);
+    $('btnSwap').addEventListener('click', swapPoints);
+    $('btnSample').addEventListener('click', fillSample);
+    $('btnClear').addEventListener('click', clearAll);
+
+    ['latA', 'lonA', 'latB', 'lonB'].forEach((id) => {
+      $(id).addEventListener('paste', onCoordPaste);
+      $(id).addEventListener('input', updateInputPreview);
+      $(id).addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') calculate();
+      });
+      $(id).addEventListener('blur', () => {
+        const latEl = $(id.startsWith('lat') ? id : id.replace('lon', 'lat'));
+        const lonEl = $(id.startsWith('lon') ? id : id.replace('lat', 'lon'));
+        trySplitPair($(id).value, latEl, lonEl);
+        tryFixSwapped(latEl, lonEl);
+      });
+    });
+
+    const bulkEl = $('bulkPaste');
+    if (bulkEl) {
+      bulkEl.addEventListener('paste', (e) => {
+        const text = e.clipboardData?.getData('text/plain') || e.clipboardData?.getData('text');
+        if (!text || extractCoordNumbers(text).length < 4) return;
+        e.preventDefault();
+        bulkEl.value = text.trim();
+        applyBulkPaste(text, { autoCalc: true });
+      });
+      bulkEl.addEventListener('blur', () => {
+        if (bulkEl.value.trim()) applyBulkPaste(bulkEl.value, { autoCalc: true });
+      });
+    }
+  </script>
+</body>
+</html>
